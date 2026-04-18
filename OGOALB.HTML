@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="kk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="google-site-verification" content="96ErXK7AZgUruTEMILV9q57qzYjsiLKqWkwWJghm8vc" />
+<meta name="google-site-verification" content="ОСЫ ЖЕРГЕ_КОДТЫ_ҚОЙЫҢЫЗ" />
+    
+    <title>I Love You Heart Animation</title>
+    <style>
+        body {
+            background-color: #000;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        canvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="heartCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('heartCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        let width, height, centerX, centerY;
+        let paths = [];
+        
+        function resize() {
+            const dpr = window.devicePixelRatio || 1;
+            width = window.innerWidth;
+            height = window.innerHeight;
+            canvas.width = width * dpr;
+            canvas.height = height * dpr;
+            ctx.scale(dpr, dpr);
+            centerX = width / 2;
+            centerY = height / 2 - 20; 
+            initPaths();
+        }
+
+        class HeartPath {
+            constructor(scale, fontSize, color, speed, offsetShift) {
+                this.scale = scale;
+                this.fontSize = fontSize;
+                this.color = color;
+                this.speed = speed;
+                this.offsetShift = offsetShift;
+                this.points = [];
+                this.totalDist = 0;
+                this.text = "I love you      "; 
+                this.chars = this.text.split('');
+                this.buildPath();
+            }
+
+            getPointRaw(t) {
+                const x = 16 * Math.pow(Math.sin(t), 3);
+                const y = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t));
+                return { x: x * this.scale, y: y * this.scale };
+            }
+
+            getAngle(t) {
+                let dx = 48 * Math.pow(Math.sin(t), 2) * Math.cos(t);
+                let dy = -(-13 * Math.sin(t) + 10 * Math.sin(2 * t) + 6 * Math.sin(3 * t) + 4 * Math.sin(4 * t));
+                if (Math.abs(dx) < 0.001 && Math.abs(dy) < 0.001) {
+                    let p1 = this.getPointRaw(t);
+                    let p2 = this.getPointRaw(t + 0.001);
+                    dx = p2.x - p1.x; dy = p2.y - p1.y;
+                }
+                return Math.atan2(dy, dx);
+            }
+
+            buildPath() {
+                const steps = 1000;
+                let prevP = this.getPointRaw(0);
+                this.points.push({ t: 0, x: prevP.x, y: prevP.y, angle: this.getAngle(0), dist: 0 });
+                for(let i = 1; i <= steps; i++) {
+                    let t = (i / steps) * Math.PI * 2;
+                    let p = this.getPointRaw(t);
+                    let dist = Math.hypot(p.x - prevP.x, p.y - prevP.y);
+                    this.totalDist += dist;
+                    this.points.push({ t, x: p.x, y: p.y, angle: this.getAngle(t), dist: this.totalDist });
+                    prevP = p;
+                }
+            }
+
+            prepareText(ctx) {
+                ctx.font = `bold ${this.fontSize}px Arial`;
+                this.charWidths = this.chars.map(c => ctx.measureText(c).width);
+                let baseWordWidth = this.charWidths.reduce((a, b) => a + b, 0);
+                let count = Math.max(1, Math.round(this.totalDist / baseWordWidth));
+                this.scaleD = this.totalDist / (baseWordWidth * count);
+            }
+
+            getPointAtDist(d) {
+                d = (d % this.totalDist + this.totalDist) % this.totalDist;
+                let low = 0, high = this.points.length - 1;
+                while (low < high) {
+                    let mid = Math.floor((low + high) / 2);
+                    if (this.points[mid].dist < d) low = mid + 1; else high = mid;
+                }
+                if (low === 0) return this.points[0];
+                let p1 = this.points[low - 1];
+                let p2 = this.points[low];
+                let ratio = (d - p1.dist) / (p2.dist - p1.dist);
+                let x = p1.x + (p2.x - p1.x) * ratio;
+                let y = p1.y + (p2.y - p1.y) * ratio;
+                let a1 = p1.angle; let a2 = p2.angle;
+                if (a2 - a1 > Math.PI) a1 += Math.PI * 2;
+                if (a1 - a2 > Math.PI) a2 += Math.PI * 2;
+                return { x, y, angle: a1 + (a2 - a1) * ratio };
+            }
+        }
+
+        function initPaths() {
+            paths = [];
+            let baseScale = Math.min(width, height) / 40;
+            for (let i = 0; i < 10; i++) {
+                let scale = baseScale * (1 - i * 0.05);
+                let fontSize = Math.max(8, (baseScale * 1.4) - i * 1.5);
+                let path = new HeartPath(scale, fontSize, `rgb(${255 - (i * 15)}, 0, 70)`, 70, i * 20);
+                ctx.font = `bold ${fontSize}px Arial`;
+                path.prepareText(ctx);
+                paths.push(path);
+            }
+        }
+
+        window.addEventListener('resize', resize);
+        resize();
+
+        let lastTime = 0, globalOffset = 0;
+        function animate(time) {
+            let dt = (time - lastTime) / 1000 || 0;
+            lastTime = time;
+            globalOffset += dt;
+            ctx.fillStyle = "black";
+            ctx.fillRect(0, 0, width, height);
+            ctx.textBaseline = "middle";
+            ctx.textAlign = "center";
+            paths.forEach((path, i) => {
+                ctx.fillStyle = path.color;
+                ctx.font = `bold ${path.fontSize}px Arial`;
+                ctx.shadowBlur = i < 3 ? 15 : 0;
+                ctx.shadowColor = "rgba(255, 0, 50, 0.8)";
+                let currentDist = (globalOffset * path.speed + path.offsetShift) % path.totalDist;
+                let totalRendered = 0, charIdx = 0;
+                while (totalRendered < path.totalDist) {
+                    let index = charIdx % path.chars.length;
+                    let charW = path.charWidths[index] * path.scaleD;
+                    let p = path.getPointAtDist(currentDist + charW / 2);
+                    ctx.save();
+                    ctx.translate(centerX + p.x, centerY + p.y);
+                    ctx.rotate(p.angle);
+                    ctx.fillText(path.chars[index], 0, 0);
+                    ctx.restore();
+                    currentDist += charW;
+                    totalRendered += charW;
+                    charIdx++;
+                }
+            });
+            requestAnimationFrame(animate);
+        }
+        requestAnimationFrame(animate);
+    </script>
+</body>
+</html>
